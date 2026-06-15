@@ -1,39 +1,39 @@
-// Подключаю библиотеку rss-parser, чтобы читать новостные ленты интернета
+// Подключение парсера RSS-лент
 const Parser = require("rss-parser");
-
-// Создаю экземпляр парсера, через который буду делать запросы
 const parser = new Parser();
 
-/**
- * Функция, которая ищет новости по ключевому слову
- * @param {string} keyword - Слово, по которому ищем (например, "Космос")
- */
-async function getLatestNews(keyword) {
-  // Формирую ссылку на RSS Google Новостей.
-  // Обязательно использую косые кавычки (бэктики), чтобы внутрь вставилась переменная keyword.
-  // encodeURIComponent нужен, чтобы русский текст правильно закодировался в строку для ссылки.
-  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(keyword)}&hl=ru&gl=RU&ceid=RU:ru`;
+// Вспомогательная функция для очистки текста от спецсимволов HTML, ломающих парсинг Telegram
+function escapeHtml(text) {
+  if (!text) return "";
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
 
+// Запрос новостных материалов с ограничением по количеству
+async function getLatestNews(query, count = 3) {
   try {
-    // Жду, пока парсер зайдет на сайт Гугла и скачает XML-страницу с новостями
+    const encodedQuery = encodeURIComponent(query);
+    const url = `https://news.google.com/rss/search?q=${encodedQuery}&hl=ru&gl=RU&ceid=RU:ru`;
+
     const feed = await parser.parseURL(url);
 
-    // Гугл возвращает огромный список, но мне нужны только топ-3 свежих новостей.
-    // С помощью slice(0, 3) отрезаю первые три элемента.
-    const items = feed.items.slice(0, 3);
+    if (!feed.items || feed.items.length === 0) {
+      return [];
+    }
 
-    // Перебираю эти 3 новости и вытаскиваю из них только заголовок (title) и ссылку (link)
-    return items.map((item) => ({
-      title: item.title,
+    const limitedItems = feed.items.slice(0, count);
+
+    // Экранирование заголовков перед передачей в бота во избежание сбоев разметки HTML
+    return limitedItems.map((item) => ({
+      title: escapeHtml(item.title),
       link: item.link,
     }));
   } catch (error) {
-    // Если интернета нет или Гугл упал — вывожу ошибку в консоль, чтобы не гадать, почему не работает
-    console.error("Что-то пошло не так при скачивании новостей:", error);
-    // Возвращаю пустой массив, чтобы бот не сломался, а просто понял, что новостей нет
-    return [];
+    console.error("Ошибка в модуле newsService:", error);
+    throw error;
   }
 }
 
-// Экспорт функции наружу, для вызова из файла bot.js
 module.exports = { getLatestNews };
